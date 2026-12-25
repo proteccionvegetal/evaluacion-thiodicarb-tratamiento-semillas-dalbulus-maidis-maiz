@@ -1,0 +1,62 @@
+"use strict";
+(() => {
+ const url="https://bazvxqrhyerqvpkdsutk.supabase.co/rest/v1/rpc/";
+ const key="sb_publishable_LNIm22OhVtzCCL3f-FtCCQ_WVEzdyUP";
+ const $=id=>document.getElementById(id);
+ let token=null,epoch=0,objectURL=null,busy=false,controller=null;
+ async function rpc(method,args,signal){
+  const r=await fetch(url+method,{method:"POST",headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify(args),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal});
+  if(!r.ok)throw Error("No se pudo consultar el servidor.");
+  return r.json();
+ }
+ async function revoke(t){if(t)try{await rpc("otero_deck_revoke",{p_token:t},AbortSignal.timeout(10000));}catch{}}
+ function close(){
+  epoch++;busy=false;controller?.abort();controller=null;$("cancelar").hidden=true;const t=token;token=null;void revoke(t);
+  $("marco").replaceChildren();if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null;}
+  $("visor").hidden=true;$("entrada").hidden=false;$("pin").value="";$("abrir").disabled=false;$("estado").textContent="Ingresá el PIN autorizado.";
+  if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
+ }
+ $("form").onsubmit=async event=>{
+  event.preventDefault();if(busy)return;
+  let pin=$("pin").value;$("pin").value="";
+  if(!/^[0-9]{4}$/.test(pin))return;
+  busy=true;const run=++epoch,ctl=new AbortController();controller=ctl;$("cancelar").hidden=false;$("abrir").disabled=true;$("estado").textContent="Verificando acceso…";
+  let localToken=null;
+  try{
+   const grant=await rpc("otero_deck_unlock",{p_pin:pin},AbortSignal.any([ctl.signal,AbortSignal.timeout(30000)]));pin="";
+   if(grant?.ok===true&&typeof grant.token==="string"&&/^[0-9a-f]{64}$/.test(grant.token))localToken=grant.token;
+   if(run!==epoch)return;
+   if(!grant?.ok){$("estado").textContent=grant?.limitado?"Demasiados intentos. Intentá más tarde.":"PIN incorrecto o presentación no disponible.";return;}
+   if(!localToken||!Number.isSafeInteger(grant.cantidad)||grant.cantidad<1||grant.cantidad>2000||!/^[0-9a-f]{64}$/.test(grant.sha256))throw Error();
+   token=localToken;
+   const parts=new Array(grant.cantidad);
+   let next=1,done=0;
+   async function worker(){
+    while(next<=grant.cantidad && run===epoch && !ctl.signal.aborted){
+     const i=next,count=Math.min(12,grant.cantidad-i+1);next+=count;
+     const batch=await rpc("otero_deck_batch",{p_token:localToken,p_desde:i,p_cantidad:count},AbortSignal.any([ctl.signal,AbortSignal.timeout(60000)]));
+     if(run!==epoch||ctl.signal.aborted)return;
+     if(!batch?.ok||!Array.isArray(batch.partes)||batch.partes.length!==count)throw Error();
+     for(let j=0;j<count;j++){const part=batch.partes[j];if(!part||part.posicion!==i+j||typeof part.contenido!=="string"||part.contenido.length<1||part.contenido.length>200000)throw Error();parts[i+j-1]=part.contenido;}done+=count;$("estado").textContent="Cargando presentación… "+Math.floor(100*done/grant.cantidad)+" %";
+    }
+   }
+   try{await Promise.all(Array.from({length:Math.min(3,Math.ceil(grant.cantidad/12))},worker));}
+   catch(e){ctl.abort();throw e;}
+   if(run!==epoch||ctl.signal.aborted||done!==grant.cantidad)return;
+   const html=parts.join("");parts.length=0;
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(html))),x=>x.toString(16).padStart(2,"0")).join("");
+   if(run!==epoch)return;
+   if(hash!==grant.sha256||!/^\s*<!doctype html>/i.test(html)||!/<head(?:\s[^>]*)?>/i.test(html))throw Error();
+   // Only our authenticated, digest-verified standalone deck; restrictive sandbox + CSP.
+   const policy='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
+   const safe=html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+policy);
+   objectURL=URL.createObjectURL(new Blob([safe],{type:"text/html;charset=utf-8"}));
+   const frame=document.createElement("iframe");frame.title="Presentación científica";frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("allow","fullscreen");frame.src=objectURL;
+   $("marco").replaceChildren(frame);$("entrada").hidden=true;$("visor").hidden=false;
+  }catch{if(run===epoch)$("estado").textContent="No se pudo abrir la presentación. Verificá la conexión y volvé a intentar.";}
+  finally{pin="";if(token===localToken)token=null;void revoke(localToken);if(run===epoch){controller=null;busy=false;$("cancelar").hidden=true;$("abrir").disabled=false;}}
+ };
+ $("salir").onclick=close;$("cancelar").onclick=close;
+ $("full").onclick=()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void $("visor").requestFullscreen().catch(()=>{});};
+ addEventListener("pagehide",close);
+})();
