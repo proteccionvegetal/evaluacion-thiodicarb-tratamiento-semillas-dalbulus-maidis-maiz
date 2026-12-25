@@ -4,6 +4,28 @@
  const key="sb_publishable_LNIm22OhVtzCCL3f-FtCCQ_WVEzdyUP";
  const $=id=>document.getElementById(id);
  let token=null,epoch=0,objectURL=null,busy=false,controller=null;
+ const pantalla=$("pantalla"),visor=$("visor");
+ function syncFullscreen(){
+  const supported=document.fullscreenEnabled===true&&typeof visor.requestFullscreen==="function"&&typeof document.exitFullscreen==="function";
+  pantalla.hidden=visor.hidden||!supported;
+  const active=document.fullscreenElement===visor;
+  pantalla.setAttribute("aria-pressed",String(active));
+  const label=active?"Salir de pantalla completa":"Pantalla completa";
+  pantalla.setAttribute("aria-label",label);pantalla.title=label;
+ }
+ pantalla.addEventListener("click",async event=>{
+  event.stopPropagation();
+  if(pantalla.hidden||visor.hidden)return;
+  try{
+   if(document.fullscreenElement===visor)await document.exitFullscreen();
+   else await visor.requestFullscreen();
+   const frame=$("marco").querySelector("iframe");
+   if(frame&&!visor.hidden){frame.focus({preventScroll:true});try{frame.contentWindow?.focus();}catch{}}
+  }catch{ /* Browser declined fullscreen; never imply success. */ }
+  finally{syncFullscreen();}
+ });
+ document.addEventListener("fullscreenchange",syncFullscreen);
+ document.addEventListener("fullscreenerror",syncFullscreen);
  async function rpc(method,args,signal){
   const r=await fetch(url+method,{method:"POST",headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify(args),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal});
   if(!r.ok)throw Error("No se pudo consultar el servidor.");
@@ -13,7 +35,7 @@
  function close(){
   epoch++;busy=false;controller?.abort();controller=null;$("cancelar").hidden=true;const t=token;token=null;void revoke(t);
   $("marco").replaceChildren();if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null;}
-  $("visor").hidden=true;$("entrada").hidden=false;$("pin").value="";$("abrir").disabled=false;$("estado").textContent="Ingresá el PIN autorizado.";
+  $("visor").hidden=true;syncFullscreen();$("entrada").hidden=false;$("pin").value="";$("abrir").disabled=false;$("estado").textContent="Ingresá el PIN autorizado.";
   if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
  }
  $("form").onsubmit=async event=>{
@@ -52,7 +74,7 @@
    const safe=html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+policy);
    objectURL=URL.createObjectURL(new Blob([safe],{type:"text/html;charset=utf-8"}));
    const frame=document.createElement("iframe");frame.title="Presentación científica";frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("allow","fullscreen");frame.src=objectURL;
-   $("marco").replaceChildren(frame);$("entrada").hidden=true;$("visor").hidden=false;frame.tabIndex=0;frame.addEventListener("load",()=>{if(run===epoch){try{frame.focus({preventScroll:true});frame.contentWindow?.focus();}catch{}}},{once:true});try{history.pushState({presentacion:true},"",location.pathname+location.search+"#presentacion");}catch{}
+   $("marco").replaceChildren(frame);$("entrada").hidden=true;$("visor").hidden=false;syncFullscreen();frame.tabIndex=0;frame.addEventListener("load",()=>{if(run===epoch){try{frame.focus({preventScroll:true});frame.contentWindow?.focus();}catch{}}},{once:true});try{history.pushState({presentacion:true},"",location.pathname+location.search+"#presentacion");}catch{}
   }catch{if(run===epoch)$("estado").textContent="No se pudo abrir la presentación. Verificá la conexión y volvé a intentar.";}
   finally{pin="";if(token===localToken)token=null;void revoke(localToken);if(run===epoch){controller=null;busy=false;$("cancelar").hidden=true;$("abrir").disabled=false;}}
  };
