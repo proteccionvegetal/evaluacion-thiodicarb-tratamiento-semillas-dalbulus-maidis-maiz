@@ -48,7 +48,7 @@
    if(run!==epoch)return;
    if(hash!==grant.sha256||!/^\s*<!doctype html>/i.test(html)||!/<head(?:\s[^>]*)?>/i.test(html))throw Error();
    // Only our authenticated, digest-verified standalone deck; restrictive sandbox + CSP.
-   const policy='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
+   const policy='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src data:; connect-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
    const safe=html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+policy);
    objectURL=URL.createObjectURL(new Blob([safe],{type:"text/html;charset=utf-8"}));
    const frame=document.createElement("iframe");frame.title="Presentación científica";frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("allow","fullscreen");frame.src=objectURL;
