@@ -52,11 +52,11 @@
    const safe=html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+policy);
    objectURL=URL.createObjectURL(new Blob([safe],{type:"text/html;charset=utf-8"}));
    const frame=document.createElement("iframe");frame.title="Presentación científica";frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("allow","fullscreen");frame.src=objectURL;
-   $("marco").replaceChildren(frame);$("entrada").hidden=true;$("visor").hidden=false;
+   $("marco").replaceChildren(frame);$("entrada").hidden=true;$("visor").hidden=false;frame.tabIndex=0;frame.addEventListener("load",()=>{if(run===epoch){try{frame.focus({preventScroll:true});frame.contentWindow?.focus();}catch{}}},{once:true});try{history.pushState({presentacion:true},"",location.pathname+location.search+"#presentacion");}catch{}
   }catch{if(run===epoch)$("estado").textContent="No se pudo abrir la presentación. Verificá la conexión y volvé a intentar.";}
   finally{pin="";if(token===localToken)token=null;void revoke(localToken);if(run===epoch){controller=null;busy=false;$("cancelar").hidden=true;$("abrir").disabled=false;}}
  };
- $("salir").onclick=close;$("cancelar").onclick=close;
- $("full").onclick=()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void $("visor").requestFullscreen().catch(()=>{});};
+ $("cancelar").onclick=close;
+ addEventListener("popstate",()=>{if(!$("visor").hidden||busy)close();});
  addEventListener("pagehide",close);
 })();
